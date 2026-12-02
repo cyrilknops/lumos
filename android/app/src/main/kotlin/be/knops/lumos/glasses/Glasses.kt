@@ -55,7 +55,14 @@ data class GlassesState(
     val speech: Boolean = false,
     val lastError: String? = null,
     val lastEvent: String? = null,
-)
+    /** An active glasses device is available (connected, awake). */
+    val device: Boolean = false,
+    /** Newest first, with time. */
+    val errors: List<String> = emptyList(),
+) {
+  val connected: Boolean
+    get() = session == "STARTED"
+}
 
 /**
  * The glasses: one DAT session with a small camera stream (kept alive for photo capture), the
@@ -81,6 +88,9 @@ class Glasses(private val context: Context, private val scope: CoroutineScope) {
   private var speech: Speech? = null
   private val jobs = mutableListOf<Job>()
   private var wanted = false
+  private val selector = AutoDeviceSelector()
+  private var retryJob: Job? = null
+  private var retryDelayMs = 2_000L
 
   fun onSdkReady() {
     _state.update { it.copy(sdkReady = true) }
@@ -88,7 +98,17 @@ class Glasses(private val context: Context, private val scope: CoroutineScope) {
       Wearables.registrationState.collect { reg ->
         val registered = reg == RegistrationState.REGISTERED
         _state.update { it.copy(registration = reg.toString(), registered = registered) }
-        if (registered && wanted && session == null) startSession()
+        maybeStart()
+      }
+    }
+    // Like the DAT samples: a session can start only when there is an active device.
+    scope.launch {
+      selector.activeDeviceFlow().collect { device ->
+        _state.update { it.copy(device = device != null) }
+        if (device != null) {
+          retryDelayMs = 2_000L
+          maybeStart()
+        }
       }
     }
   }
@@ -96,7 +116,33 @@ class Glasses(private val context: Context, private val scope: CoroutineScope) {
   /** Start (or keep) the session. Safe to call again. */
   fun start() {
     wanted = true
-    if (_state.value.registered && session == null) startSession()
+    maybeStart()
+  }
+
+  /** Stop the current session and start a new one. */
+  fun restart() {
+    wanted = true
+    retryDelayMs = 2_000L
+    scope.launch {
+      lock.withLock { teardown() }
+      maybeStart()
+    }
+  }
+
+  private fun maybeStart() {
+    val st = _state.value
+    if (wanted && st.sdkReady && st.registered && st.device && session == null) startSession()
+  }
+
+  /** Try again later, with a growing delay (max 60 s). */
+  private fun scheduleRetry() {
+    if (!wanted || retryJob?.isActive == true) return
+    val wait = retryDelayMs
+    retryDelayMs = (retryDelayMs * 2).coerceAtMost(60_000L)
+    retryJob = scope.launch {
+      kotlinx.coroutines.delay(wait)
+      maybeStart()
+    }
   }
 
   fun stop() {
@@ -108,7 +154,8 @@ class Glasses(private val context: Context, private val scope: CoroutineScope) {
     scope.launch {
       lock.withLock {
         if (session != null) return@withLock
-        Wearables.createSession(AutoDeviceSelector())
+        _state.update { it.copy(session = "CREATING") }
+        Wearables.createSession(selector)
             .onSuccess { s ->
               session = s
               jobs += scope.launch { s.errors.collect { e -> error("session: ${e.description}") } }
@@ -117,7 +164,10 @@ class Glasses(private val context: Context, private val scope: CoroutineScope) {
                     s.state.collect { st ->
                       _state.update { it.copy(session = st.toString()) }
                       when (st) {
-                        DeviceSessionState.STARTED -> attachAll(s)
+                        DeviceSessionState.STARTED -> {
+                          retryDelayMs = 2_000L
+                          attachAll(s)
+                        }
                         DeviceSessionState.STOPPED -> scope.launch { lock.withLock { onStopped(s) } }
                         else -> Unit
                       }
@@ -125,7 +175,11 @@ class Glasses(private val context: Context, private val scope: CoroutineScope) {
                   }
               s.start()
             }
-            .onFailure { e, _ -> error("create session: ${e.description}") }
+            .onFailure { e, _ ->
+              _state.update { it.copy(session = "none") }
+              error("create session: ${e.description}")
+              scheduleRetry()
+            }
       }
     }
   }
@@ -133,7 +187,7 @@ class Glasses(private val context: Context, private val scope: CoroutineScope) {
   private fun onStopped(s: DeviceSession) {
     if (session !== s) return
     teardown()
-    if (wanted) scope.launch { kotlinx.coroutines.delay(3_000); startSession() }
+    scheduleRetry()
   }
 
   private fun teardown() {
@@ -276,7 +330,8 @@ class Glasses(private val context: Context, private val scope: CoroutineScope) {
 
   private fun error(message: String) {
     Log.w(TAG, message)
-    _state.update { it.copy(lastError = message) }
+    val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())
+    _state.update { it.copy(lastError = message, errors = (listOf("$time $message") + it.errors).take(10)) }
   }
 
   companion object {

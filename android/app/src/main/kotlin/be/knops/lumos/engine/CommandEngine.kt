@@ -40,6 +40,19 @@ class CommandEngine(private val g: AppGraph) {
     fun mark(name: String) {
       synchronized(timings) { timings[name] = System.currentTimeMillis() - t0 }
     }
+    val gl = g.glasses.state.value
+    if (!gl.connected) {
+      g.speaker.errorBeep()
+      val why =
+          when {
+            !gl.registered -> "App not registered with the glasses (Setup → Connect glasses)"
+            !gl.device -> "No active glasses: wear them, open the case, check Bluetooth"
+            else -> "Glasses session is ${gl.session.lowercase()}: ${gl.lastError ?: "starting"}"
+          }
+      g.log.add(LogEntry(t0, false, "Glasses not connected", why))
+      g.glasses.start()
+      return@coroutineScope
+    }
     g.speaker.beep()
 
     val photo = async { g.glasses.capture().also { mark("photo") } }
