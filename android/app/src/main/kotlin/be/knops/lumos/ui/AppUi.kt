@@ -464,6 +464,21 @@ private fun SetupScreen(g: AppGraph, activity: MainActivity) {
       OutlinedButton(onClick = { g.ha.reconnect() }) { Text("Reconnect HA") }
     }
     Text("Device id: ${s.deviceId}", style = MaterialTheme.typography.bodySmall)
+    var crash by remember { mutableStateOf(be.knops.lumos.CrashLog.read(activity)) }
+    crash?.let { text ->
+      Text("Last crash", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
+      Text(text, style = MaterialTheme.typography.bodySmall)
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = {
+          val cm = activity.getSystemService(android.content.ClipboardManager::class.java)
+          cm.setPrimaryClip(android.content.ClipData.newPlainText("Lumos crash", text))
+        }) { Text("Copy") }
+        TextButton(onClick = {
+          be.knops.lumos.CrashLog.clear(activity)
+          crash = null
+        }) { Text("Clear") }
+      }
+    }
     Spacer(Modifier.height(24.dp))
   }
 }

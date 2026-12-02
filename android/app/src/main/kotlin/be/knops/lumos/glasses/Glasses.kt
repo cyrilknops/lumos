@@ -88,7 +88,8 @@ class Glasses(private val context: Context, private val scope: CoroutineScope) {
   private var speech: Speech? = null
   private val jobs = mutableListOf<Job>()
   private var wanted = false
-  private val selector = AutoDeviceSelector()
+  /** Created after Wearables.initialize() (the constructor needs an initialized SDK). */
+  private val selector by lazy { AutoDeviceSelector() }
   private var retryJob: Job? = null
   private var retryDelayMs = 2_000L
 
@@ -103,13 +104,15 @@ class Glasses(private val context: Context, private val scope: CoroutineScope) {
     }
     // Like the DAT samples: a session can start only when there is an active device.
     scope.launch {
-      selector.activeDeviceFlow().collect { device ->
+      runCatching {
+        selector.activeDeviceFlow().collect { device ->
         _state.update { it.copy(device = device != null) }
         if (device != null) {
           retryDelayMs = 2_000L
           maybeStart()
         }
-      }
+        }
+      }.onFailure { error("device monitor: ${it.message ?: it.javaClass.simpleName}") }
     }
   }
 
