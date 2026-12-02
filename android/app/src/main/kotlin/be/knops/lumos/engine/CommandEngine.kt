@@ -65,7 +65,7 @@ class CommandEngine(private val g: AppGraph) {
       photo.cancel()
       g.speaker.errorBeep()
       g.speaker.say(Grammar.notUnderstood(guessLang(text)), guessLang(text))
-      g.log.add(LogEntry(t0, false, "Not understood", "Heard: \"${text.orEmpty()}\"", timings))
+      g.log.add(LogEntry(t0, false, "Not understood", "Heard: \"${text.orEmpty()}\" · ${speechInfo(t0)}", timings))
       return@coroutineScope
     }
 
@@ -118,6 +118,37 @@ class CommandEngine(private val g: AppGraph) {
       g.speaker.errorBeep()
       g.speaker.say(Grammar.error(command.lang), command.lang)
       g.log.add(LogEntry(t0, false, "Command failed", e.message ?: e.javaClass.simpleName, timings))
+    }
+  }
+
+  private fun speechInfo(t0: Long): String =
+      if (g.settings.speechSource == SpeechSource.PHONE) {
+        "phone recognizer (${g.settings.phoneLanguage}): ${g.phoneListener.lastError ?: "no error"}"
+      } else {
+        val gl = g.glasses.state.value
+        "glasses recognizer: ${gl.transcriptCount} transcripts since app start, speech ${if (gl.speech) "listening" else "not ready"}"
+      }
+
+  /** Listen only (no photo, no command) and log what was heard. */
+  suspend fun testSpeech() {
+    if (!busy.tryLock()) return
+    try {
+      val t0 = System.currentTimeMillis()
+      g.speaker.beep()
+      val text = listen(t0)
+      val ms = System.currentTimeMillis() - t0
+      val cmd = text?.let { Grammar.parse(it) }
+      g.log.add(
+          LogEntry(
+              t0,
+              text != null,
+              "Speech test: ${cmd?.let { "${it.action.wire} (${it.lang})" } ?: "no command"}",
+              "Heard: \"${text.orEmpty()}\" · ${speechInfo(t0)}",
+              mapOf("speech" to ms),
+          ),
+      )
+    } finally {
+      busy.unlock()
     }
   }
 

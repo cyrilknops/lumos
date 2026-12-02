@@ -59,6 +59,9 @@ data class GlassesState(
     val device: Boolean = false,
     /** Newest first, with time. */
     val errors: List<String> = emptyList(),
+    /** Last transcripts from the glasses recognizer, newest first. */
+    val transcripts: List<String> = emptyList(),
+    val transcriptCount: Int = 0,
 ) {
   val connected: Boolean
     get() = session == "STARTED"
@@ -285,6 +288,9 @@ class Glasses(private val context: Context, private val scope: CoroutineScope) {
   }
 
   private fun onTranscript(r: TranscriptionResult) {
+    val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())
+    val line = "$time ${if (r.isFinal) "final" else "partial"} ${"%.2f".format(r.confidence)} \"${r.text}\""
+    _state.update { it.copy(transcripts = (listOf(line) + it.transcripts).take(12), transcriptCount = it.transcriptCount + 1) }
     _transcripts.tryEmit(Transcript(r.text, r.isFinal, r.confidence, System.currentTimeMillis()))
   }
 
