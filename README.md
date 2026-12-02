@@ -103,7 +103,7 @@ Set `version` in `custom_components/lumos/manifest.json` to the date (for exampl
 
 - DAT Inputs and Speech are experimental in the Meta SDK: they work in Developer Mode and beta channels, not in production release channels.
 - The on-glasses speech recognizer may not support Dutch. Then use **Setup → Phone recognizer** (Android speech recognition with the glasses microphone over Bluetooth).
-- Lamps only (`light.*`) in this version. No brightness or colour.
+- Lamps are `light.*` and `switch.*` entities (a relay with a lamp behind it). Entities named `KAON…` (keep always on) are hidden and refused. No brightness or colour.
 
 ## License
 

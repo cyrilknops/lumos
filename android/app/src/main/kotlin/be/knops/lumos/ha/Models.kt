@@ -69,7 +69,10 @@ data class HaEntityState(
     @SerialName("entity_id") val entityId: String,
     val state: String,
     val attributes: JsonObject = JsonObject(emptyMap()),
-)
+) {
+  val friendlyName: String
+    get() = (attributes["friendly_name"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: entityId
+}
 
 @Serializable
 data class Tokens(

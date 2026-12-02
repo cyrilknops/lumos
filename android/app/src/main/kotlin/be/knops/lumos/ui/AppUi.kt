@@ -75,7 +75,6 @@ import com.meta.wearable.dat.core.types.Permission
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.jsonPrimitive
 
 private enum class Tab(val label: String) { HOME("Home"), LAMPS("Lamps"), SETUP("Setup") }
 
@@ -232,7 +231,7 @@ private fun LampsScreen(g: AppGraph) {
 
   Column(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      if (lamps.isEmpty()) item { Text("No lamps yet. Tap “Add lamp”, then teach it with the glasses.") }
+      if (lamps.isEmpty()) item { Text("No lamps yet. Tap “Add lamp”, pick a light or a switch, then teach it with the glasses.") }
       error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
       items(lamps, key = { it.id }) { lamp ->
         val current = lamp.references.filter { it.modelId == Embedder.MODEL_ID }
@@ -279,25 +278,45 @@ private fun LampsScreen(g: AppGraph) {
   }
 
   if (picking) {
+    var query by remember { mutableStateOf("") }
+    val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val shown =
+        lights.filter { l ->
+          val hay = "${l.friendlyName} ${l.entityId}".lowercase()
+          words.all { it in hay }
+        }
     AlertDialog(
         onDismissRequest = { picking = false },
-        title = { Text("Pick a light") },
+        title = { Text("Pick a light or switch") },
         text = {
-          LazyColumn(Modifier.height(400.dp)) {
-            items(lights) { l ->
-              val name = l.attributes["friendly_name"]?.jsonPrimitive?.content ?: l.entityId
-              Column(
-                  Modifier.fillMaxWidth().clickable {
-                    picking = false
-                    scope.launch {
-                      runCatching { g.api.upsertLamp(l.entityId) }
-                          .onSuccess { lamp -> g.teacher.begin(lamp, replace = false) }
-                          .onFailure { error = it.message }
-                    }
-                  }.padding(vertical = 10.dp),
-              ) {
-                Text(name)
-                Text(l.entityId, style = MaterialTheme.typography.bodySmall)
+          Column {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text("Search") },
+                placeholder = { Text("name, room or entity id") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text("${shown.size} of ${lights.size}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
+            LazyColumn(Modifier.height(380.dp)) {
+              items(shown, key = { it.entityId }) { l ->
+                Column(
+                    Modifier.fillMaxWidth().clickable {
+                      picking = false
+                      scope.launch {
+                        runCatching { g.api.upsertLamp(l.entityId) }
+                            .onSuccess { lamp -> g.teacher.begin(lamp, replace = false) }
+                            .onFailure { error = it.message }
+                      }
+                    }.padding(vertical = 10.dp),
+                ) {
+                  Text(l.friendlyName)
+                  Text(
+                      "${if (l.entityId.startsWith("switch.")) "Switch" else "Light"} · ${l.entityId} · ${l.state}",
+                      style = MaterialTheme.typography.bodySmall,
+                  )
+                }
               }
             }
           }

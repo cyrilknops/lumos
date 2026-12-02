@@ -31,7 +31,7 @@ from .const import (
     STATES,
 )
 from .room import current_room, room_entities
-from .store import LumosError
+from .store import LumosError, is_keep_on
 
 type Msg = dict[str, Any]
 type Conn = websocket_api.ActiveConnection
@@ -248,13 +248,17 @@ async def ws_command(hass: HomeAssistant, connection: Conn, msg: Msg) -> None:
             msg["id"], {"ok": False, "reason": "low_score", "threshold": threshold, "name": lamp["name"]}
         )
         return
-    if hass.states.get(lamp["entity_id"]) is None:
+    state = hass.states.get(lamp["entity_id"])
+    if state is None:
         connection.send_error(msg["id"], "entity_not_found", f"{lamp['entity_id']} does not exist")
+        return
+    if is_keep_on(state.attributes.get("friendly_name", "")) and msg["action"] != "on":
+        connection.send_error(msg["id"], "keep_on", f"{lamp['entity_id']} must stay on")
         return
 
     try:
         await hass.services.async_call(
-            "light",
+            lamp["entity_id"].split(".", 1)[0],
             LIGHT_SERVICES[msg["action"]],
             {"entity_id": lamp["entity_id"]},
             blocking=True,

@@ -13,6 +13,8 @@ from custom_components.lumos.const import DOMAIN
 
 KITCHEN_LIGHT = "light.light_1_keuken_zigbee"
 BUREAU_LIGHT = "light.light_1_bureau_velbus"
+HAL_SWITCH = "switch.switch_1_hal_velbus"
+KAON_SWITCH = "switch.kaon_eetkamer_velbus"
 ROOM_SENSOR = "sensor.cyril_phone_room"
 DEVICE_ID = "flip7-0123456789"
 
@@ -43,6 +45,8 @@ async def lights(hass: HomeAssistant, areas):
         e = ent.async_get_or_create("light", "test", entity_id, suggested_object_id=entity_id.split(".")[1])
         ent.async_update_entity(e.entity_id, area_id=areas[area])
         hass.states.async_set(e.entity_id, "off", {"friendly_name": entity_id.split(".")[1].replace("_", " ").title()})
+    hass.states.async_set(HAL_SWITCH, "off", {"friendly_name": "Switch 1 Hal Velbus"})
+    hass.states.async_set(KAON_SWITCH, "on", {"friendly_name": "KAON Eetkamer Velbus"})
     return [KITCHEN_LIGHT, BUREAU_LIGHT]
 
 

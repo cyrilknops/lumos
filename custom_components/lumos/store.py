@@ -16,6 +16,8 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
 from .const import (
+    DOMAINS,
+    KEEP_ON_PREFIX,
     MAX_DIMS,
     MAX_REFERENCES_PER_LAMP,
     MAX_THUMB_BYTES,
@@ -26,6 +28,11 @@ from .const import (
     STORAGE_KEY,
     STORAGE_VERSION,
 )
+
+
+def is_keep_on(name: str | None) -> bool:
+    """True for entities that must never be switched (name starts with KAON)."""
+    return bool(name) and name.strip().upper().startswith(KEEP_ON_PREFIX)
 
 
 class LumosError(Exception):
@@ -109,11 +116,13 @@ class LumosStore:
         name: str | None = None,
         area_id: str | None = None,
     ) -> dict[str, Any]:
-        if not entity_id.startswith("light."):
-            raise LumosError("invalid_entity", "Only light entities are supported")
+        if entity_id.split(".", 1)[0] not in DOMAINS:
+            raise LumosError("invalid_entity", "Only light and switch entities are supported")
         state = self.hass.states.get(entity_id)
         if state is None:
             raise LumosError("entity_not_found", f"{entity_id} does not exist")
+        if is_keep_on(state.attributes.get("friendly_name", "")):
+            raise LumosError("keep_on", f"{entity_id} is a {KEEP_ON_PREFIX} entity and must stay on")
         lamps = self.data["lamps"]
         if lamp_id is None:
             if any(lamp["entity_id"] == entity_id for lamp in lamps.values()):
