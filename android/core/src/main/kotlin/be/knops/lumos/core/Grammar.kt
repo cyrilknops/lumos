@@ -22,7 +22,9 @@ data class Command(val action: Action, val lang: Lang)
  * - Toggle: "switch (this) light", "toggle", "schakel (dit) licht", "wissel"
  */
 object Grammar {
-  private val EN_WORDS = setOf("turn", "this", "the", "light", "lights", "lamp", "switch", "please", "toggle")
+  // "set", "it", "that", "let", "lit": how an English recognizer often hears "zet dit licht aan"
+  private val EN_WORDS =
+      setOf("turn", "this", "the", "light", "lights", "lamp", "switch", "please", "toggle", "set", "it", "that", "let", "lit", "a")
   private val NL_WORDS = setOf("zet", "dit", "deze", "de", "het", "licht", "lamp", "doe", "schakel", "wissel", "eens", "aub")
 
   fun parse(text: String): Command? {

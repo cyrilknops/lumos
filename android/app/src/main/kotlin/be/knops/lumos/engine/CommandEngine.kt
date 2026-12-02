@@ -158,16 +158,20 @@ class CommandEngine(private val g: AppGraph) {
     if (g.settings.speechSource == SpeechSource.PHONE) {
       return g.phoneListener.listen(g.settings.phoneLanguage, timeout)
     }
+    // The glasses recognizer sends a partial and a final about every 6 s, often empty.
+    // Wait for the first final with text; if only a partial with text came, wait a bit more.
+    val windowMs = maxOf(timeout, 7_000L)
     var lastPartial: String? = null
-    val final =
-        withTimeoutOrNull(timeout) {
-          g.glasses.transcripts
-              .filter { it.atMs >= pressAt - 300 && it.text.isNotBlank() }
-              .onEach { if (!it.isFinal) lastPartial = it.text }
-              .first { it.isFinal }
-              .text
-        }
-    return final ?: lastPartial
+    val texts =
+        g.glasses.transcripts
+            .filter { it.atMs >= pressAt - 300 && it.text.isNotBlank() }
+            .onEach { if (!it.isFinal) lastPartial = it.text }
+    val final = withTimeoutOrNull(windowMs) { texts.first { it.isFinal }.text }
+    if (final != null) return final
+    if (lastPartial != null) {
+      withTimeoutOrNull(1_500) { texts.first { it.isFinal }.text }?.let { return it }
+    }
+    return lastPartial
   }
 
   private fun guessLang(text: String?): Lang =
