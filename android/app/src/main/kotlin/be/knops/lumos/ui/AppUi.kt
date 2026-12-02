@@ -140,7 +140,15 @@ private fun HomeScreen(g: AppGraph) {
       Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
           StatusRow("Home Assistant", haText(ha), ha is HaStatus.Connected)
-          StatusRow("Glasses", if (gl.registered) "session ${gl.session.lowercase()}, stream ${gl.stream.lowercase()}" else gl.registration.lowercase(), gl.session == "STARTED")
+          StatusRow(
+              "Glasses",
+              when {
+                !gl.registered -> "not registered (${gl.registration.lowercase()})"
+                !gl.device -> "registered, no active device"
+                else -> "session ${gl.session.lowercase()}, stream ${gl.stream.lowercase()}"
+              },
+              gl.connected,
+          )
           StatusRow("Button", if (gl.inputs) "listening" else "not ready", gl.inputs)
           StatusRow("Speech", if (g.settings.speechSource == SpeechSource.PHONE) "phone recognizer" else if (gl.speech) "glasses, listening" else "glasses, not ready", g.settings.speechSource == SpeechSource.PHONE || gl.speech)
           StatusRow("Room", room?.let { "${it.areaName ?: "unknown"}${if (it.fresh) "" else " (old)"}" } ?: "unknown", room?.fresh == true)
@@ -159,7 +167,7 @@ private fun HomeScreen(g: AppGraph) {
     item {
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { scope.launch { g.engine.run(g.settings.trigger.press) } }) { Text("Test now") }
-        OutlinedButton(onClick = { g.glasses.start() }) { Text("Reconnect glasses") }
+        OutlinedButton(onClick = { g.glasses.restart() }) { Text("Reconnect glasses") }
       }
     }
     item { Text("Recent commands", style = MaterialTheme.typography.titleMedium) }
@@ -449,6 +457,8 @@ private fun SetupScreen(g: AppGraph, activity: MainActivity) {
 
     Section("Debug")
     Text("Last glasses event: ${gl.lastEvent ?: "none"}", style = MaterialTheme.typography.bodySmall)
+    Text("Glasses: sdk ${gl.sdkReady}, registered ${gl.registered}, device ${gl.device}, session ${gl.session}, stream ${gl.stream}, inputs ${gl.inputs}, speech ${gl.speech}", style = MaterialTheme.typography.bodySmall)
+    gl.errors.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       OutlinedButton(onClick = { g.glasses.simulatePress(Press.SHORT) }) { Text("Simulate press") }
       OutlinedButton(onClick = { g.ha.reconnect() }) { Text("Reconnect HA") }
