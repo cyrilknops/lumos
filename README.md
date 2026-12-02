@@ -39,7 +39,7 @@ Commands (English and Dutch): `turn this light on/off`, `light on/off`, `lamp on
 ### 2. Android app
 
 1. Download `lumos-<version>.apk` from the [releases](https://github.com/cyrilknops/lumos/releases) (or the `lumos-debug-apk` artifact of a CI run) and install it.
-2. In the **Meta AI** app: enable **Developer Mode** for your glasses (App settings → your glasses → Developer Mode). Lumos is built in Developer Mode by default.
+2. In the **Meta AI** app: Settings → App Info → tap the app version number 5 times → turn on **Developer Mode** → **Enable**. Lumos is built for Developer Mode by default.
 3. Open Lumos → **Setup**:
    - Enter the local URL (optional) and the remote URL of Home Assistant, then **Save and log in**.
    - **Connect glasses**, then **Allow camera** and **Allow microphone** (the Meta AI app opens).
