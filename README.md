@@ -1,5 +1,7 @@
 # Lumos
 
+[![Validate](https://github.com/cyrilknops/lumos/actions/workflows/validate.yml/badge.svg)](https://github.com/cyrilknops/lumos/actions/workflows/validate.yml) [![Android](https://github.com/cyrilknops/lumos/actions/workflows/android.yml/badge.svg)](https://github.com/cyrilknops/lumos/actions/workflows/android.yml)
+
 Look at a lamp with your Ray-Ban Meta glasses, press the capture button, and say **“turn this light on”** (or **“zet dit licht aan”**). Lumos finds the lamp in the photo and switches it in Home Assistant.
 
 Lumos has two parts:
