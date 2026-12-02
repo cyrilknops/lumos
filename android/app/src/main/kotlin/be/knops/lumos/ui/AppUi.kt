@@ -462,7 +462,8 @@ private fun SetupScreen(g: AppGraph, activity: MainActivity) {
     Text("Last glasses event: ${gl.lastEvent ?: "none"}", style = MaterialTheme.typography.bodySmall)
     Text("Glasses: sdk ${gl.sdkReady}, registered ${gl.registered}, device ${gl.device}, session ${gl.session}, stream ${gl.stream}, inputs ${gl.inputs}, speech ${gl.speech}", style = MaterialTheme.typography.bodySmall)
     gl.errors.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-    Text("Glasses speech: ${gl.transcriptCount} transcripts", style = MaterialTheme.typography.titleSmall)
+    Text("Glasses speech: ${gl.transcriptCount} transcripts, ${gl.speechRestarts} restarts", style = MaterialTheme.typography.titleSmall)
+    if (gl.lastTranscriptAt > 0) Text("Last transcript ${(System.currentTimeMillis() - gl.lastTranscriptAt) / 1000} s ago", style = MaterialTheme.typography.bodySmall)
     if (gl.transcripts.isEmpty()) Text("Nothing received yet. Speak while the glasses are on.", style = MaterialTheme.typography.bodySmall)
     gl.transcripts.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
