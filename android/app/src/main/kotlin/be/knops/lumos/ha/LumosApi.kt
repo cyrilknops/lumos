@@ -10,7 +10,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
-/** Typed calls to the lumos/* WebSocket API of the HA integration, plus a few core HA calls. */
+/** Typed calls to the lumos WebSocket API of the HA integration, plus a few core HA calls. */
 class LumosApi(private val ha: HaConnection) {
 
   private suspend fun <T> call(type: String, ser: KSerializer<T>, data: JsonObject = JsonObject(emptyMap())): T {
