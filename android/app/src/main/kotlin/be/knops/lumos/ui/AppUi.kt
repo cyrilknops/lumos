@@ -75,7 +75,6 @@ import com.meta.wearable.dat.core.types.Permission
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.jsonPrimitive
 
 private enum class Tab(val label: String) { HOME("Home"), LAMPS("Lamps"), SETUP("Setup") }
 
@@ -232,7 +231,7 @@ private fun LampsScreen(g: AppGraph) {
 
   Column(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      if (lamps.isEmpty()) item { Text("No lamps yet. Tap “Add lamp”, then teach it with the glasses.") }
+      if (lamps.isEmpty()) item { Text("No lamps yet. Tap “Add lamp”, pick a light or a switch, then teach it with the glasses.") }
       error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
       items(lamps, key = { it.id }) { lamp ->
         val current = lamp.references.filter { it.modelId == Embedder.MODEL_ID }
@@ -281,11 +280,11 @@ private fun LampsScreen(g: AppGraph) {
   if (picking) {
     AlertDialog(
         onDismissRequest = { picking = false },
-        title = { Text("Pick a light") },
+        title = { Text("Pick a light or switch") },
         text = {
           LazyColumn(Modifier.height(400.dp)) {
             items(lights) { l ->
-              val name = l.attributes["friendly_name"]?.jsonPrimitive?.content ?: l.entityId
+              val name = l.friendlyName
               Column(
                   Modifier.fillMaxWidth().clickable {
                     picking = false

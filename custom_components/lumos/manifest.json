@@ -2,7 +2,8 @@
   "domain": "lumos",
   "name": "Lumos",
   "after_dependencies": [
-    "light"
+    "light",
+    "switch"
   ],
   "codeowners": [
     "@cyrilknops"

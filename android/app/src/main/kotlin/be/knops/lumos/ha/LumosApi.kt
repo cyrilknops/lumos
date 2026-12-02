@@ -108,18 +108,21 @@ class LumosApi(private val ha: HaConnection) {
 
   // Core Home Assistant ------------------------------------------------------
 
+  /** Lights and switches that can be a lamp. KAON entities (must stay on) are left out. */
   suspend fun lights(): List<HaEntityState> {
     val all = ha.call("get_states") ?: return emptyList()
     return LumosJson.decodeFromJsonElement(ListSerializer(HaEntityState.serializer()), all)
-        .filter { it.entityId.startsWith("light.") }
-        .sortedBy { it.entityId }
+        .filter { it.entityId.startsWith("light.") || it.entityId.startsWith("switch.") }
+        .filterNot { it.friendlyName.trim().uppercase().startsWith("KAON") }
+        .sortedWith(compareBy({ !it.entityId.startsWith("light.") }, { it.friendlyName.lowercase() }))
   }
 
+  /** turn_on / turn_off / toggle on a light or a switch. */
   suspend fun light(entityId: String, service: String) {
     ha.call(
         "call_service",
         buildJsonObject {
-          put("domain", "light")
+          put("domain", entityId.substringBefore('.'))
           put("service", service)
           putJsonObject("target") { put("entity_id", entityId) }
         },

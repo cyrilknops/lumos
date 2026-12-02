@@ -15,7 +15,7 @@ from custom_components.lumos.const import (
 from custom_components.lumos.diagnostics import async_get_config_entry_diagnostics
 from custom_components.lumos.store import decode_embedding
 
-from .conftest import BUREAU_LIGHT, DEVICE_ID, JPEG, KITCHEN_LIGHT, ROOM_SENSOR, emb
+from .conftest import BUREAU_LIGHT, DEVICE_ID, HAL_SWITCH, JPEG, KAON_SWITCH, KITCHEN_LIGHT, ROOM_SENSOR, emb
 
 # Config flow -----------------------------------------------------------------
 
@@ -68,7 +68,7 @@ async def test_lamp_upsert_defaults_and_rev(hass: HomeAssistant, ws, areas):
 
 
 async def test_lamp_errors(hass: HomeAssistant, ws):
-    res = await ws("lumos/lamp/upsert", entity_id="switch.x")
+    res = await ws("lumos/lamp/upsert", entity_id="cover.x")
     assert res["error"]["code"] == "invalid_entity"
     res = await ws("lumos/lamp/upsert", entity_id="light.nope")
     assert res["error"]["code"] == "entity_not_found"
@@ -326,3 +326,29 @@ async def test_store_persists(hass: HomeAssistant, ws, entry, hass_storage):
     assert hass_storage[DOMAIN]["data"]["rev"] == 1
     assert await hass.config_entries.async_setup(entry.entry_id)
     assert len(entry.runtime_data.store.data["lamps"]) == 1
+
+
+# Switches -------------------------------------------------------------------------------
+
+
+async def test_switch_lamp(hass: HomeAssistant, ws):
+    calls = async_mock_service(hass, "switch", "toggle")
+    lamp = (await ws("lumos/lamp/upsert", entity_id=HAL_SWITCH))["result"]
+    assert lamp["name"] == "Switch 1 Hal Velbus"
+    res = await ws("lumos/command", lamp_id=lamp["id"], action="toggle", score=0.9)
+    assert res["result"]["ok"] is True
+    assert calls[0].data["entity_id"] == HAL_SWITCH
+
+
+async def test_keep_on_refused(hass: HomeAssistant, ws, entry):
+    res = await ws("lumos/lamp/upsert", entity_id=KAON_SWITCH)
+    assert res["error"]["code"] == "keep_on"
+    res = await ws("lumos/lamp/upsert", entity_id="cover.x")
+    assert res["error"]["code"] == "invalid_entity"
+
+    # A lamp renamed to KAON after teaching: only "on" is allowed
+    async_mock_service(hass, "switch", "turn_off")
+    lamp = (await ws("lumos/lamp/upsert", entity_id=HAL_SWITCH))["result"]
+    hass.states.async_set(HAL_SWITCH, "on", {"friendly_name": "KAON Hal"})
+    res = await ws("lumos/command", lamp_id=lamp["id"], action="off", score=0.9)
+    assert res["error"]["code"] == "keep_on"

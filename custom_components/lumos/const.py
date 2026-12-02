@@ -27,6 +27,10 @@ MAX_THUMB_BYTES: Final = 64_000
 ACTIONS: Final = ("on", "off", "toggle")
 STATES: Final = ("on", "off")
 LIGHT_SERVICES: Final = {"on": "turn_on", "off": "turn_off", "toggle": "toggle"}
+# Lamps can be lights or switches (a relay with a lamp behind it)
+DOMAINS: Final = ("light", "switch")
+# Entities whose name starts with this must stay on (they power smart bulbs)
+KEEP_ON_PREFIX: Final = "KAON"
 
 EVENT_COMMAND: Final = f"{DOMAIN}_command"
 SIGNAL_REGISTRY: Final = f"{DOMAIN}_registry"
