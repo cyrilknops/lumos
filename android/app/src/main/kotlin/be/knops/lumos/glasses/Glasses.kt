@@ -24,6 +24,7 @@ import com.meta.wearable.dat.inputs.types.InputSource
 import com.meta.wearable.dat.inputs.types.InputsConfiguration
 import com.meta.wearable.dat.speech.Speech
 import com.meta.wearable.dat.speech.addSpeech
+import com.meta.wearable.dat.speech.removeSpeech
 import com.meta.wearable.dat.speech.types.TranscriptionResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +60,11 @@ data class GlassesState(
     val device: Boolean = false,
     /** Newest first, with time. */
     val errors: List<String> = emptyList(),
+    /** Last transcripts from the glasses recognizer, newest first. */
+    val transcripts: List<String> = emptyList(),
+    val transcriptCount: Int = 0,
+    val lastTranscriptAt: Long = 0,
+    val speechRestarts: Int = 0,
 ) {
   val connected: Boolean
     get() = session == "STARTED"
@@ -87,8 +93,12 @@ class Glasses(private val context: Context, private val scope: CoroutineScope) {
   private var inputs: Inputs? = null
   private var speech: Speech? = null
   private val jobs = mutableListOf<Job>()
+  private val speechJobs = mutableListOf<Job>()
+  private var speechStartedAt = 0L
+  private var watchdog: Job? = null
   private var wanted = false
-  private val selector = AutoDeviceSelector()
+  /** Created after Wearables.initialize() (the constructor needs an initialized SDK). */
+  private val selector by lazy { AutoDeviceSelector() }
   private var retryJob: Job? = null
   private var retryDelayMs = 2_000L
 
@@ -103,13 +113,15 @@ class Glasses(private val context: Context, private val scope: CoroutineScope) {
     }
     // Like the DAT samples: a session can start only when there is an active device.
     scope.launch {
-      selector.activeDeviceFlow().collect { device ->
+      runCatching {
+        selector.activeDeviceFlow().collect { device ->
         _state.update { it.copy(device = device != null) }
         if (device != null) {
           retryDelayMs = 2_000L
           maybeStart()
         }
-      }
+        }
+      }.onFailure { error("device monitor: ${it.message ?: it.javaClass.simpleName}") }
     }
   }
 
@@ -193,6 +205,8 @@ class Glasses(private val context: Context, private val scope: CoroutineScope) {
   private fun teardown() {
     jobs.forEach { it.cancel() }
     jobs.clear()
+    speechJobs.forEach { it.cancel() }
+    speechJobs.clear()
     runCatching { camera?.close() }
     camera = null
     inputs = null
@@ -255,12 +269,58 @@ class Glasses(private val context: Context, private val scope: CoroutineScope) {
     s.addSpeech()
         .onSuccess { sp ->
           speech = sp
-          jobs += scope.launch { sp.transcriptions.collect { r -> r?.let { onTranscript(it) } } }
-          jobs += scope.launch { sp.state.collect { st -> _state.update { it.copy(speech = st.toString() == "STARTED" || st.toString() == "LISTENING") } } }
-          jobs += scope.launch { sp.errors.collect { e -> e?.let { error("speech: ${it.description}") } } }
+          speechJobs += scope.launch { sp.transcriptions.collect { r -> r?.let { onTranscript(it) } } }
+          speechJobs += scope.launch { sp.state.collect { st -> _state.update { it.copy(speech = st.toString() == "STARTED" || st.toString() == "LISTENING") } } }
+          speechJobs += scope.launch { sp.errors.collect { e -> e?.let { error("speech: ${it.description}") } } }
+          speechStartedAt = System.currentTimeMillis()
           sp.start().onFailure { e, _ -> error("speech start: ${e.description}") }
         }
         .onFailure { e, _ -> error("speech: ${e.description}") }
+    startWatchdog()
+  }
+
+  /**
+   * The recognizer sends a partial and a final about every 6 s, even in silence. When nothing comes
+   * for 15 s, restart it: first stop()/start() (reusable), then remove and add Speech again.
+   */
+  private fun startWatchdog() {
+    if (watchdog?.isActive == true) return
+    watchdog =
+        scope.launch {
+          var level = 0
+          while (true) {
+            kotlinx.coroutines.delay(5_000)
+            val st = _state.value
+            if (!st.connected || speech == null) continue
+            val since = System.currentTimeMillis() - maxOf(st.lastTranscriptAt, speechStartedAt)
+            if (since < 15_000) {
+              level = 0
+              continue
+            }
+            level++
+            lock.withLock { restartSpeech(hard = level > 1) }
+          }
+        }
+  }
+
+  private suspend fun restartSpeech(hard: Boolean) {
+    val s = session ?: return
+    val sp = speech ?: return
+    _state.update { it.copy(speechRestarts = it.speechRestarts + 1) }
+    speechStartedAt = System.currentTimeMillis()
+    if (!hard) {
+      error("speech silent for 15 s: restart")
+      sp.stop()
+      kotlinx.coroutines.delay(300)
+      sp.start().onFailure { e, _ -> error("speech restart: ${e.description}") }
+      return
+    }
+    error("speech still silent: remove and add again")
+    speechJobs.forEach { it.cancel() }
+    speechJobs.clear()
+    speech = null
+    s.removeSpeech()
+    attachSpeech(s)
   }
 
   private fun onInput(event: InputEvent) {
@@ -282,6 +342,15 @@ class Glasses(private val context: Context, private val scope: CoroutineScope) {
   }
 
   private fun onTranscript(r: TranscriptionResult) {
+    val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())
+    val line = "$time ${if (r.isFinal) "final" else "partial"} ${"%.2f".format(r.confidence)} \"${r.text}\""
+    _state.update {
+      it.copy(
+          transcripts = (listOf(line) + it.transcripts).take(12),
+          transcriptCount = it.transcriptCount + 1,
+          lastTranscriptAt = System.currentTimeMillis(),
+      )
+    }
     _transcripts.tryEmit(Transcript(r.text, r.isFinal, r.confidence, System.currentTimeMillis()))
   }
 

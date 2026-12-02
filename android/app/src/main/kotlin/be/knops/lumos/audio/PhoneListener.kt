@@ -19,16 +19,24 @@ import kotlinx.coroutines.withTimeoutOrNull
  * (Bluetooth HFP). Use it when the on-glasses recognizer does not support your language.
  */
 class PhoneListener(private val context: Context) {
+  /** Why the last listen() gave no text (for the log). */
+  @Volatile var lastError: String? = null
+    private set
+
   private val audio = context.getSystemService(AudioManager::class.java)
 
   suspend fun listen(language: String, timeoutMs: Long): String? =
       withContext(Dispatchers.Main) {
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) return@withContext null
+        lastError = null
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+          lastError = "no speech recognizer on this phone"
+          return@withContext null
+        }
         val bt =
             audio.availableCommunicationDevices.firstOrNull {
               it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
             }
-        if (bt != null) audio.setCommunicationDevice(bt)
+        if (bt != null) audio.setCommunicationDevice(bt) else lastError = "no Bluetooth mic found (phone mic used)"
         val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
         try {
           withTimeoutOrNull(timeoutMs + 2_000) {
@@ -46,6 +54,7 @@ class PhoneListener(private val context: Context) {
                     }
 
                     override fun onError(error: Int) {
+                      lastError = "recognizer error ${errorName(error)}"
                       if (cont.isActive) cont.resume(partial)
                     }
 
@@ -79,4 +88,20 @@ class PhoneListener(private val context: Context) {
           if (bt != null) audio.clearCommunicationDevice()
         }
       }
+
+  private fun errorName(code: Int): String =
+      when (code) {
+        SpeechRecognizer.ERROR_AUDIO -> "AUDIO"
+        SpeechRecognizer.ERROR_CLIENT -> "CLIENT"
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "INSUFFICIENT_PERMISSIONS"
+        SpeechRecognizer.ERROR_NETWORK -> "NETWORK"
+        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "NETWORK_TIMEOUT"
+        SpeechRecognizer.ERROR_NO_MATCH -> "NO_MATCH"
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "RECOGNIZER_BUSY"
+        SpeechRecognizer.ERROR_SERVER -> "SERVER"
+        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "SPEECH_TIMEOUT"
+        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "LANGUAGE_NOT_SUPPORTED"
+        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "LANGUAGE_UNAVAILABLE"
+        else -> code.toString()
+      } + " ($code)"
 }

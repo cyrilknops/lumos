@@ -17,6 +17,11 @@ enum class Trigger(val press: Press, val label: String) {
   TOUCHPAD_TAP(Press.TAP, "Touchpad: tap"),
 }
 
+enum class Mode(val label: String) {
+  BUTTON("Button only: short press = toggle, double press = off, hold = on"),
+  VOICE("Voice: press, then say the command"),
+}
+
 enum class SpeechSource(val label: String) {
   GLASSES("Glasses (on-device speech)"),
   PHONE("Phone recognizer (glasses mic over Bluetooth)"),
@@ -81,6 +86,10 @@ class Settings(context: Context) {
   var trigger: Trigger
     get() = runCatching { Trigger.valueOf(str("trigger", Trigger.CAPTURE_SHORT.name)) }.getOrDefault(Trigger.CAPTURE_SHORT)
     set(v) = put { putString("trigger", v.name) }
+
+  var mode: Mode
+    get() = runCatching { Mode.valueOf(str("mode", Mode.BUTTON.name)) }.getOrDefault(Mode.BUTTON)
+    set(v) = put { putString("mode", v.name) }
 
   var speechSource: SpeechSource
     get() = runCatching { SpeechSource.valueOf(str("speech", SpeechSource.GLASSES.name)) }.getOrDefault(SpeechSource.GLASSES)

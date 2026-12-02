@@ -116,6 +116,14 @@ class GrammarTest {
   }
 
   @Test
+  fun englishMishearingOfDutch() {
+    assertEquals(Action.ON, Grammar.parse("Set this light on.")?.action)
+    assertEquals(Action.ON, Grammar.parse("set it light on")?.action)
+    assertEquals(Action.OFF, Grammar.parse("Set the light off")?.action)
+    assertNull(Grammar.parse("Set."))
+  }
+
+  @Test
   fun rejects() {
     assertNull(Grammar.parse(""))
     assertNull(Grammar.parse("what is the weather today"))

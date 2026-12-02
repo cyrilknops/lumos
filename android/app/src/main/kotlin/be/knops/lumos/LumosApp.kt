@@ -14,6 +14,7 @@ class LumosApp : Application() {
 
   override fun onCreate() {
     super.onCreate()
+    CrashLog.install(this)
     graph = AppGraph(this)
     graph.start()
     initWearablesIfAllowed()
@@ -27,9 +28,14 @@ class LumosApp : Application() {
         ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) ==
             PackageManager.PERMISSION_GRANTED
     if (!granted) return false
-    Wearables.initialize(this)
-    wearablesReady = true
-    graph.glasses.onSdkReady()
+    try {
+      Wearables.initialize(this)
+      wearablesReady = true
+      graph.glasses.onSdkReady()
+    } catch (e: Exception) {
+      CrashLog.record(this, "Wearables.initialize", e)
+      return false
+    }
     return true
   }
 }

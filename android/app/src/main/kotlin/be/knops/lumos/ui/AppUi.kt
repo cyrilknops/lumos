@@ -60,6 +60,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import be.knops.lumos.AppGraph
+import be.knops.lumos.data.Mode
 import be.knops.lumos.data.SpeechSource
 import be.knops.lumos.data.Trigger
 import be.knops.lumos.engine.TeachPhase
@@ -162,11 +163,24 @@ private fun HomeScreen(g: AppGraph) {
         Text("Armed", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         Switch(checked = version >= 0 && g.settings.armed, onCheckedChange = { g.settings.armed = it })
       }
-      Text("Press the ${g.settings.trigger.label.lowercase()}, then say “turn this light on” or “zet dit licht aan”.", style = MaterialTheme.typography.bodyMedium)
+      Text(
+          if (g.settings.mode == Mode.BUTTON) "Look at a lamp. Capture button: short press = toggle, double press = off, hold = on."
+          else "Press the ${g.settings.trigger.label.lowercase()}, then say “turn this light on”.",
+          style = MaterialTheme.typography.bodyMedium,
+      )
     }
     item {
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { scope.launch { g.engine.run(g.settings.trigger.press) } }) { Text("Test now") }
+        Button(onClick = {
+          scope.launch {
+            if (g.settings.mode == Mode.BUTTON) g.engine.run(Press.SHORT, be.knops.lumos.core.Action.TOGGLE)
+            else g.engine.run(g.settings.trigger.press)
+          }
+        }) { Text("Test now") }
+        OutlinedButton(onClick = { scope.launch { g.engine.testMatch() } }) { Text("Test match") }
+        if (g.settings.mode == Mode.VOICE) OutlinedButton(onClick = { scope.launch { g.engine.testSpeech() } }) { Text("Test speech") }
+      }
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = { g.glasses.restart() }) { Text("Reconnect glasses") }
       }
     }
@@ -423,7 +437,15 @@ private fun SetupScreen(g: AppGraph, activity: MainActivity) {
       }
     }
 
-    Section("4. Trigger and speech")
+    Section("4. Mode, trigger and speech")
+    Mode.entries.forEach { m ->
+      Row(Modifier.fillMaxWidth().clickable { s.mode = m }, verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(selected = version >= 0 && s.mode == m, onClick = null)
+        Text(m.label)
+      }
+    }
+    HorizontalDivider()
+    Text("Voice mode only:", style = MaterialTheme.typography.bodySmall)
     Trigger.entries.forEach { t ->
       Row(Modifier.fillMaxWidth().clickable { s.trigger = t }, verticalAlignment = Alignment.CenterVertically) {
         RadioButton(selected = version >= 0 && s.trigger == t, onClick = null)
@@ -437,7 +459,7 @@ private fun SetupScreen(g: AppGraph, activity: MainActivity) {
         Text(src.label)
       }
     }
-    Text("Phone recognizer language", style = MaterialTheme.typography.bodySmall)
+    Text("Language (phone recognizer, and spoken replies)", style = MaterialTheme.typography.bodySmall)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       listOf("nl-BE", "en-US").forEach { lang ->
         Row(Modifier.clickable { s.phoneLanguage = lang }, verticalAlignment = Alignment.CenterVertically) {
@@ -459,11 +481,30 @@ private fun SetupScreen(g: AppGraph, activity: MainActivity) {
     Text("Last glasses event: ${gl.lastEvent ?: "none"}", style = MaterialTheme.typography.bodySmall)
     Text("Glasses: sdk ${gl.sdkReady}, registered ${gl.registered}, device ${gl.device}, session ${gl.session}, stream ${gl.stream}, inputs ${gl.inputs}, speech ${gl.speech}", style = MaterialTheme.typography.bodySmall)
     gl.errors.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+    Text("Glasses speech: ${gl.transcriptCount} transcripts, ${gl.speechRestarts} restarts", style = MaterialTheme.typography.titleSmall)
+    if (gl.lastTranscriptAt > 0) Text("Last transcript ${(System.currentTimeMillis() - gl.lastTranscriptAt) / 1000} s ago", style = MaterialTheme.typography.bodySmall)
+    if (gl.transcripts.isEmpty()) Text("Nothing received yet. Speak while the glasses are on.", style = MaterialTheme.typography.bodySmall)
+    gl.transcripts.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       OutlinedButton(onClick = { g.glasses.simulatePress(Press.SHORT) }) { Text("Simulate press") }
       OutlinedButton(onClick = { g.ha.reconnect() }) { Text("Reconnect HA") }
     }
     Text("Device id: ${s.deviceId}", style = MaterialTheme.typography.bodySmall)
+    var crash by remember { mutableStateOf(be.knops.lumos.CrashLog.read(activity)) }
+    crash?.let { text ->
+      Text("Last crash", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
+      Text(text, style = MaterialTheme.typography.bodySmall)
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = {
+          val cm = activity.getSystemService(android.content.ClipboardManager::class.java)
+          cm.setPrimaryClip(android.content.ClipData.newPlainText("Lumos crash", text))
+        }) { Text("Copy") }
+        TextButton(onClick = {
+          be.knops.lumos.CrashLog.clear(activity)
+          crash = null
+        }) { Text("Clear") }
+      }
+    }
     Spacer(Modifier.height(24.dp))
   }
 }
