@@ -64,6 +64,14 @@ android {
   }
 
   signingConfigs {
+    // A fixed debug key in the repo, so each CI build installs over the previous one.
+    // Debug builds only; release builds use the secret keystore.
+    getByName("debug") {
+      storeFile = file("debug.keystore")
+      storePassword = "android"
+      keyAlias = "androiddebugkey"
+      keyPassword = "android"
+    }
     create("release") {
       val store = prop("lumos_keystore_file")
       if (store.isNotEmpty()) {

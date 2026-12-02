@@ -10,5 +10,6 @@ android/*/build/
 android/local.properties
 android/.idea/
 android/*.keystore
+!android/app/debug.keystore
 android/*.jks
 *.apk
