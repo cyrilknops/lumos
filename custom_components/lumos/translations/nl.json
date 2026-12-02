@@ -1,0 +1,37 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Lumos",
+        "description": "Voeg Lumos toe. Installeer daarna de Lumos Android-app, meld je aan bij Home Assistant en leer je lampen aan met je Ray-Ban Meta-bril."
+      }
+    },
+    "abort": {
+      "already_configured": "Lumos is al ingesteld.",
+      "single_instance_allowed": "Lumos is al ingesteld."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Lumos-opties",
+        "data": {
+          "threshold": "Minimale herkenningsscore",
+          "room_max_age": "Maximale leeftijd van de kamerwaarde",
+          "allowed_users": "Gebruikers zonder beheerdersrechten die de app mogen gebruiken"
+        },
+        "data_description": {
+          "threshold": "Home Assistant weigert een opdracht met een lagere score. De app gebruikt ook een eigen drempel en marge.",
+          "room_max_age": "Een oudere kamerwaarde wordt niet gebruikt om lampen te filteren.",
+          "allowed_users": "Beheerders kunnen de app altijd gebruiken."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "last_command": { "name": "Laatste opdracht" },
+      "lamps": { "name": "Lampen" }
+    }
+  }
+}

@@ -1,0 +1,132 @@
+package be.knops.lumos.engine
+
+import android.graphics.Bitmap
+import android.util.Log
+import be.knops.lumos.AppGraph
+import be.knops.lumos.core.Command
+import be.knops.lumos.core.Grammar
+import be.knops.lumos.core.Lang
+import be.knops.lumos.core.MatchConfig
+import be.knops.lumos.core.MatchResult
+import be.knops.lumos.core.Matcher
+import be.knops.lumos.data.SpeechSource
+import be.knops.lumos.glasses.Press
+import be.knops.lumos.vision.Embedder
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** Press → photo + speech + room (in parallel) → match → command → spoken result. */
+class CommandEngine(private val g: AppGraph) {
+  private val busy = Mutex()
+
+  suspend fun run(press: Press) {
+    if (!busy.tryLock()) return // One command at a time
+    try {
+      runLocked(press)
+    } finally {
+      busy.unlock()
+    }
+  }
+
+  private suspend fun runLocked(press: Press) = coroutineScope {
+    val t0 = System.currentTimeMillis()
+    val timings = linkedMapOf<String, Long>()
+    fun mark(name: String) {
+      synchronized(timings) { timings[name] = System.currentTimeMillis() - t0 }
+    }
+    g.speaker.beep()
+
+    val photo = async { g.glasses.capture().also { mark("photo") } }
+    val speech = async(start = CoroutineStart.UNDISPATCHED) { listen(t0).also { mark("speech") } }
+    val room = async { g.registry.freshRoom().also { mark("room") } }
+
+    val text = speech.await()
+    val command = text?.let { Grammar.parse(it) }
+    if (command == null) {
+      photo.cancel()
+      g.speaker.errorBeep()
+      g.speaker.say(Grammar.notUnderstood(guessLang(text)), guessLang(text))
+      g.log.add(LogEntry(t0, false, "Not understood", "Heard: \"${text.orEmpty()}\"", timings))
+      return@coroutineScope
+    }
+
+    val bitmap: Bitmap? = photo.await()
+    if (bitmap == null) {
+      g.speaker.errorBeep()
+      g.speaker.say(Grammar.error(command.lang), command.lang)
+      g.log.add(LogEntry(t0, false, "No photo", g.glasses.state.value.lastError ?: "The glasses camera did not answer", timings))
+      return@coroutineScope
+    }
+    val frames = g.embedder.embedCrops(bitmap)
+    mark("embed")
+    val lamps = g.registry.lampRefs(Embedder.MODEL_ID)
+    val area = room.await()
+    val result = Matcher.match(frames, lamps, area, MatchConfig(threshold = g.settings.threshold, margin = g.settings.margin))
+    mark("match")
+    val top = result.ranked.take(3).joinToString { "${it.name} ${"%.2f".format(it.score)}" }
+
+    when (result) {
+      is MatchResult.NoMatch -> {
+        g.speaker.errorBeep()
+        g.speaker.say(Grammar.notSure(command.lang), command.lang)
+        g.log.add(LogEntry(t0, false, "Not sure (${result.reason})", "\"$text\" · room ${area ?: "unknown"} · $top", timings))
+      }
+      is MatchResult.Match -> execute(command, result, text, area, top, t0, timings)
+    }
+  }
+
+  private suspend fun execute(
+      command: Command,
+      match: MatchResult.Match,
+      text: String,
+      area: String?,
+      top: String,
+      t0: Long,
+      timings: MutableMap<String, Long>,
+  ) {
+    try {
+      val res = g.api.command(match.best.lampId, command.action.wire, match.best.score, match.margin, g.settings.deviceId, text)
+      synchronized(timings) { timings["command"] = System.currentTimeMillis() - t0 }
+      if (res.ok) {
+        g.speaker.say(Grammar.reply(res.name ?: match.best.name, command.action, command.lang, res.state), command.lang)
+        g.log.add(LogEntry(t0, true, "${res.name ?: match.best.name}: ${command.action.wire}", "\"$text\" · room ${area ?: "unknown"} · $top", timings))
+      } else {
+        g.speaker.say(Grammar.notSure(command.lang), command.lang)
+        g.log.add(LogEntry(t0, false, "Refused by HA (${res.reason})", "score ${match.best.score} < ${res.threshold}", timings))
+      }
+    } catch (e: Exception) {
+      Log.w("Lumos", "command failed", e)
+      g.speaker.errorBeep()
+      g.speaker.say(Grammar.error(command.lang), command.lang)
+      g.log.add(LogEntry(t0, false, "Command failed", e.message ?: e.javaClass.simpleName, timings))
+    }
+  }
+
+  /** The first final transcript after the press (or the last partial when time runs out). */
+  private suspend fun listen(pressAt: Long): String? {
+    val timeout = (g.settings.listenSeconds * 1000).toLong()
+    if (g.settings.speechSource == SpeechSource.PHONE) {
+      return g.phoneListener.listen(g.settings.phoneLanguage, timeout)
+    }
+    var lastPartial: String? = null
+    val final =
+        withTimeoutOrNull(timeout) {
+          g.glasses.transcripts
+              .filter { it.atMs >= pressAt - 300 && it.text.isNotBlank() }
+              .onEach { if (!it.isFinal) lastPartial = it.text }
+              .first { it.isFinal }
+              .text
+        }
+    return final ?: lastPartial
+  }
+
+  private fun guessLang(text: String?): Lang =
+      if (text != null && Regex("\\b(aan|uit|licht|zet|dit)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)) Lang.NL
+      else if (g.settings.phoneLanguage.startsWith("nl")) Lang.NL else Lang.EN
+}

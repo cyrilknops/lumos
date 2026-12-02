@@ -1,0 +1,37 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Lumos",
+        "description": "Add Lumos. Then install the Lumos Android app, log in to Home Assistant, and teach your lamps with your Ray-Ban Meta glasses."
+      }
+    },
+    "abort": {
+      "already_configured": "Lumos is already set up.",
+      "single_instance_allowed": "Lumos is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Lumos options",
+        "data": {
+          "threshold": "Minimum match score",
+          "room_max_age": "Maximum age of the room value",
+          "allowed_users": "Non-admin users that can use the app"
+        },
+        "data_description": {
+          "threshold": "Home Assistant refuses a command with a lower score. The app also uses its own threshold and margin.",
+          "room_max_age": "An older room value is not used to filter lamps.",
+          "allowed_users": "Admins can always use the app."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "last_command": { "name": "Last command" },
+      "lamps": { "name": "Lamps" }
+    }
+  }
+}
