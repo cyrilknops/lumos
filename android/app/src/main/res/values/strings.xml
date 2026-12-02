@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lumos</string>
+    <string name="notif_channel">Lumos glasses</string>
+    <string name="notif_armed">Ready: press the capture button and speak</string>
+    <string name="notif_idle">Glasses not connected</string>
+</resources>
