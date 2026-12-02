@@ -60,6 +60,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import be.knops.lumos.AppGraph
+import be.knops.lumos.data.Mode
 import be.knops.lumos.data.SpeechSource
 import be.knops.lumos.data.Trigger
 import be.knops.lumos.engine.TeachPhase
@@ -162,12 +163,22 @@ private fun HomeScreen(g: AppGraph) {
         Text("Armed", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         Switch(checked = version >= 0 && g.settings.armed, onCheckedChange = { g.settings.armed = it })
       }
-      Text("Press the ${g.settings.trigger.label.lowercase()}, then say “turn this light on” or “zet dit licht aan”.", style = MaterialTheme.typography.bodyMedium)
+      Text(
+          if (g.settings.mode == Mode.BUTTON) "Look at a lamp. Capture button: short press = toggle, double press = off, hold = on."
+          else "Press the ${g.settings.trigger.label.lowercase()}, then say “turn this light on”.",
+          style = MaterialTheme.typography.bodyMedium,
+      )
     }
     item {
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { scope.launch { g.engine.run(g.settings.trigger.press) } }) { Text("Test now") }
-        OutlinedButton(onClick = { scope.launch { g.engine.testSpeech() } }) { Text("Test speech") }
+        Button(onClick = {
+          scope.launch {
+            if (g.settings.mode == Mode.BUTTON) g.engine.run(Press.SHORT, be.knops.lumos.core.Action.TOGGLE)
+            else g.engine.run(g.settings.trigger.press)
+          }
+        }) { Text("Test now") }
+        OutlinedButton(onClick = { scope.launch { g.engine.testMatch() } }) { Text("Test match") }
+        if (g.settings.mode == Mode.VOICE) OutlinedButton(onClick = { scope.launch { g.engine.testSpeech() } }) { Text("Test speech") }
       }
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = { g.glasses.restart() }) { Text("Reconnect glasses") }
@@ -426,7 +437,15 @@ private fun SetupScreen(g: AppGraph, activity: MainActivity) {
       }
     }
 
-    Section("4. Trigger and speech")
+    Section("4. Mode, trigger and speech")
+    Mode.entries.forEach { m ->
+      Row(Modifier.fillMaxWidth().clickable { s.mode = m }, verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(selected = version >= 0 && s.mode == m, onClick = null)
+        Text(m.label)
+      }
+    }
+    HorizontalDivider()
+    Text("Voice mode only:", style = MaterialTheme.typography.bodySmall)
     Trigger.entries.forEach { t ->
       Row(Modifier.fillMaxWidth().clickable { s.trigger = t }, verticalAlignment = Alignment.CenterVertically) {
         RadioButton(selected = version >= 0 && s.trigger == t, onClick = null)
@@ -440,7 +459,7 @@ private fun SetupScreen(g: AppGraph, activity: MainActivity) {
         Text(src.label)
       }
     }
-    Text("Phone recognizer language", style = MaterialTheme.typography.bodySmall)
+    Text("Language (phone recognizer, and spoken replies)", style = MaterialTheme.typography.bodySmall)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       listOf("nl-BE", "en-US").forEach { lang ->
         Row(Modifier.clickable { s.phoneLanguage = lang }, verticalAlignment = Alignment.CenterVertically) {

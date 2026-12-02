@@ -3,6 +3,8 @@ package be.knops.lumos
 import android.app.Application
 import be.knops.lumos.audio.PhoneListener
 import be.knops.lumos.audio.Speaker
+import be.knops.lumos.core.Action
+import be.knops.lumos.data.Mode
 import be.knops.lumos.data.RegistryCache
 import be.knops.lumos.data.Settings
 import be.knops.lumos.engine.CommandEngine
@@ -17,6 +19,8 @@ import be.knops.lumos.vision.Embedder
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -50,6 +54,8 @@ class AppGraph(val app: Application) {
     }
   }
 
+  private var pendingShort: Job? = null
+
   /** A press goes to the teach wizard when it is open, else to the command engine. */
   private fun route(press: Press) {
     if (teacher.isCapturing()) {
@@ -57,6 +63,27 @@ class AppGraph(val app: Application) {
       return
     }
     if (!settings.armed) return
-    if (press == settings.trigger.press) scope.launch { engine.run(press) }
+    when (settings.mode) {
+      Mode.VOICE -> if (press == settings.trigger.press) scope.launch { engine.run(press) }
+      Mode.BUTTON ->
+          when (press) {
+            // The SDK sends SHORT_PRESS before DOUBLE_PRESS: wait to see if a double press follows.
+            Press.SHORT, Press.TAP -> {
+              pendingShort?.cancel()
+              pendingShort = scope.launch {
+                delay(400)
+                engine.run(press, Action.TOGGLE)
+              }
+            }
+            Press.DOUBLE -> {
+              pendingShort?.cancel()
+              scope.launch { engine.run(press, Action.OFF) }
+            }
+            Press.HOLD -> {
+              pendingShort?.cancel()
+              scope.launch { engine.run(press, Action.ON) }
+            }
+          }
+    }
   }
 }
